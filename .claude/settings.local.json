@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "PowerShell($paths = @\\(\"C:\\\\Program Files\\\\nodejs\\\\node.exe\", \"C:\\\\Program Files \\(x86\\)\\\\nodejs\\\\node.exe\", \"$env:LOCALAPPDATA\\\\Programs\\\\nodejs\\\\node.exe\", \"$env:USERPROFILE\\\\.nvm\\\\current\\\\node.exe\"\\); foreach \\($p in $paths\\) { if \\(Test-Path $p\\) { Write-Host \"Found: $p\" } })",
+      "PowerShell(winget install OpenJS.NodeJS.LTS --silent 2>&1)",
+      "PowerShell($env:PATH = [System.Environment]::GetEnvironmentVariable\\(\"PATH\", \"Machine\"\\) + \";\" + [System.Environment]::GetEnvironmentVariable\\(\"PATH\", \"User\"\\); node --version 2>&1)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "PowerShell($nodeUrl = \"https://nodejs.org/dist/v20.18.0/node-v20.18.0-x64.msi\"; $dest = \"$env:TEMP\\\\node_installer.msi\"; Write-Host \"Downloading Node.js...\"; Invoke-WebRequest -Uri $nodeUrl -OutFile $dest -UseBasicParsing; Write-Host \"Download complete: $dest\")",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(mkdir -p \"C:/Users/אבא רפי/.claude/projects/C--Claude-BusinessIntelPrivate/memory\")",
+      "PowerShell($r = Invoke-WebRequest \"http://localhost:3000/api/graph\" -UseBasicParsing | ConvertFrom-Json; Write-Host \"Nodes: $\\($r.nodes.Count\\), Edges: $\\($r.edges.Count\\)\"; $r.nodes | ForEach-Object { Write-Host \"  [$\\($_.type\\)] $\\($_.label\\)\" })",
+      "mcp__Claude_in_Chrome__navigate"
+    ]
+  }
+}

@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מודיעין עסקי — תרשים קשרים</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d0f1a;
+      --surface: #141621;
+      --surface2: #1c2030;
+      --border: #252840;
+      --accent: #4f8ef7;
+      --green: #3ecf8e;
+      --red: #f75f5f;
+      --yellow: #f7c948;
+      --text: #e8eaf6;
+      --text2: #7a80a0;
+      --shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', Arial, sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* TOP BAR */
+    #topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 100; }
+    #topbar h1 { font-size: 15px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .stats { display: flex; gap: 14px; margin-right: auto; }
+    .stat { font-size: 12px; color: var(--text2); }
+    .stat span { color: var(--text); font-weight: 600; }
+    .btn { padding: 5px 12px; border-radius: 6px; border: none; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.15s; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #3a7df5; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* MAIN */
+    #main { display: flex; flex: 1; overflow: hidden; }
+
+    /* SIDEBAR */
+    #sidebar { width: 300px; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+    #sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tab { flex: 1; padding: 9px; text-align: center; cursor: pointer; font-size: 12px; color: var(--text2); border-bottom: 2px solid transparent; transition: all 0.15s; }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; flex-direction: column; flex: 1; overflow-y: auto; padding: 10px; gap: 6px; }
+    .tab-panel.active { display: flex; }
+
+    /* ENTITY CARDS */
+    .entity-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; cursor: pointer; transition: all 0.15s; }
+    .entity-card:hover { border-color: var(--accent); transform: translateX(-2px); }
+    .entity-card.selected { border-color: var(--accent); background: #1a2545; }
+    .entity-card-header { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+    .entity-card-name { font-size: 12px; font-weight: 600; flex: 1; }
+    .entity-card-desc { font-size: 11px; color: var(--text2); line-height: 1.4; }
+
+    /* BADGES */
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; }
+    .badge-person    { background: #0e2a4a; color: #5aaeff; border: 1px solid #1a4a80; }
+    .badge-company   { background: #0e2a1a; color: #3ecf8e; border: 1px solid #1a5a30; }
+    .badge-bank      { background: #2a1e0e; color: #f7a948; border: 1px solid #5a3a10; }
+    .badge-fund      { background: #1e0e2a; color: #c084fc; border: 1px solid #4a1a6a; }
+    .badge-government{ background: #2a0e0e; color: #f75f5f; border: 1px solid #6a1a1a; }
+    .badge-location  { background: #0e2a2a; color: #4fd4d4; border: 1px solid #0a5050; }
+    .badge-product   { background: #1a2a0e; color: #a3e635; border: 1px solid #3a5a10; }
+    .badge-event     { background: #2a2a0e; color: #fbbf24; border: 1px solid #5a4a10; }
+    .badge-other     { background: #1a1a1a; color: #888; border: 1px solid #333; }
+
+    /* INPUTS */
+    .input-group { display: flex; flex-direction: column; gap: 5px; }
+    .input-group label { font-size: 11px; color: var(--text2); }
+    input[type=text], textarea, select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 7px 10px; font-size: 13px; width: 100%; font-family: inherit; resize: vertical; }
+    input[type=text]:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+    textarea { min-height: 80px; }
+
+    /* GRAPH AREA */
+    #graph-container { flex: 1; position: relative; background: var(--bg); }
+    #graph { width: 100%; height: 100%; }
+
+    /* CATEGORY LEGEND / FILTER */
+    #cat-legend {
+      position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(20,22,33,0.95); border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+      z-index: 20; backdrop-filter: blur(8px); max-width: 90%;
+    }
+    .cat-btn {
+      display: flex; align-items: center; gap: 5px; padding: 4px 10px;
+      border-radius: 20px; border: 1px solid transparent; cursor: pointer;
+      font-size: 11px; font-weight: 600; transition: all 0.15s; user-select: none;
+      opacity: 0.95;
+    }
+    .cat-btn.hidden { opacity: 0.35; text-decoration: line-through; }
+    .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* GRAPH TOOLBAR */
+    #graph-toolbar { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 10; }
+    .toolbar-row { display: flex; gap: 6px; align-items: center; }
+    #search-box { width: 200px; background: rgba(20,22,33,0.95); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 10px; font-size: 12px; backdrop-filter: blur(8px); }
+    #search-box:focus { outline: none; border-color: var(--accent); }
+    .tool-btn { background: rgba(20,22,33,0.95); border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 5px 10px; font-size: 11px; cursor: pointer; transition: all 0.15s; backdrop-filter: blur(8px); white-space: nowrap; }
+    .tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .tool-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(79,142,247,0.1); }
+
+    /* MERGE */
+    .merge-slot { border: 1px dashed var(--border); border-radius: 8px; padding: 10px; min-height: 50px; display:flex; align-items:center; gap:8px; cursor:pointer; transition: all 0.15s; }
+    .merge-slot:hover { border-color: var(--accent); }
+    .merge-slot.filled { border-style: solid; border-color: var(--accent); background: rgba(79,142,247,0.08); }
+    .merge-slot .slot-placeholder { color: var(--text2); font-size: 12px; }
+    .merge-arrow { text-align:center; font-size:22px; color: var(--text2); padding: 4px 0; }
+    .entity-pick-list { max-height: 220px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+    .entity-pick-item { padding:6px 10px; border-radius:6px; background:var(--surface2); border:1px solid var(--border); cursor:pointer; font-size:12px; display:flex; align-items:center; gap:8px; }
+    .entity-pick-item:hover { border-color:var(--accent); }
+    .pick-search { width:100%; margin-bottom:6px; }
+
+    /* DETAIL PANEL */
+    #detail-panel {
+      position: absolute; left: 12px; top: 12px; width: 280px;
+      background: rgba(20,22,33,0.97); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; box-shadow: var(--shadow); z-index: 50;
+      display: none; max-height: calc(100vh - 120px); overflow-y: auto;
+      backdrop-filter: blur(12px);
+    }
+    #detail-panel.visible { display: block; }
+    #detail-panel h3 { font-size: 14px; margin-bottom: 8px; display: flex; align-items: flex-start; gap: 8px; }
+    .close-btn { margin-right: auto; cursor: pointer; color: var(--text2); font-size: 18px; line-height: 1; flex-shrink: 0; }
+    .close-btn:hover { color: var(--text); }
+    .detail-section { margin-top: 12px; }
+    .detail-section h4 { font-size: 10px; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .rel-item { font-size: 11px; padding: 5px 8px; background: var(--surface2); border-radius: 5px; margin-bottom: 3px; display: flex; align-items: center; gap: 5px; line-height: 1.4; }
+    .rel-arrow { color: var(--text2); flex-shrink: 0; }
+    .source-link { font-size: 11px; color: var(--accent); cursor: pointer; display: block; margin-bottom: 3px; word-break: break-all; }
+    .source-link:hover { text-decoration: underline; }
+
+    /* MODAL */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 200; display: none; align-items: center; justify-content: center; }
+    .modal-overlay.visible { display: flex; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; width: 480px; max-width: 95vw; box-shadow: var(--shadow); }
+    .modal h2 { font-size: 14px; margin-bottom: 14px; color: var(--accent); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+
+    /* TOAST */
+    #toast { position: fixed; bottom: 80px; right: 20px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 12px; z-index: 1000; display: none; box-shadow: var(--shadow); max-width: 340px; line-height: 1.5; }
+    #toast.success { border-color: var(--green); color: var(--green); }
+    #toast.error { border-color: var(--red); color: var(--red); }
+    #toast.loading { border-color: var(--accent); color: var(--accent); }
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.2); border-top-color: currentColor; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-left: 4px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .empty-state { text-align: center; color: var(--text2); font-size: 12px; padding: 30px 12px; line-height: 1.6; }
+    .depth-opt { display:flex; align-items:center; gap:5px; padding:5px 10px; border-radius:6px; cursor:pointer; font-size:12px; color:var(--text2); border:1px solid var(--border); background:var(--surface2); transition:all 0.15s; }
+    .depth-opt:hover { border-color:var(--accent); color:var(--accent); }
+    .depth-opt input[type=radio] { accent-color:var(--accent); }
+    .source-row { display:flex; align-items:center; gap:6px; padding:5px 8px; border-radius:6px; font-size:11px; color:var(--text2); border-bottom:1px solid rgba(255,255,255,0.04); }
+    .source-row:hover { background:var(--surface2); }
+    .source-row a { color:var(--accent); text-decoration:none; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .source-del { cursor:pointer; color:var(--red); opacity:0.6; font-size:13px; padding:2px 5px; border-radius:4px; flex-shrink:0; }
+    .source-del:hover { opacity:1; background:rgba(239,68,68,0.12); }
+    .export-opt { padding:7px 12px; border-radius:5px; cursor:pointer; font-size:12px; color:var(--text2); }
+    .export-opt:hover { background:var(--surface2); color:var(--text); }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>🔍 מודיעין עסקי</h1>
+  <div class="stats">
+    <div class="stat">ישויות: <span id="stat-entities">0</span></div>
+    <div class="stat">קשרים: <span id="stat-rels">0</span></div>
+    <div class="stat">מקורות: <span id="stat-sources">0</span></div>
+  </div>
+  <button class="btn btn-primary" onclick="showAddModal()">+ הוסף מקור</button>
+  <button class="btn btn-outline" onclick="showEntityModal()">+ ישות</button>
+  <span style="font-size:11px;color:var(--text2);padding:0 4px" title="החזק Shift וגרור ישות על ישות אחרת לאיחוד">⛓ גרור+Shift לאיחוד</span>
+  <button class="btn btn-outline" onclick="removeOrphans()" title="מחק ישויות ללא קשרים" style="color:#f7a948;border-color:#f7a948">🧹 נקה</button>
+  <div style="position:relative">
+    <button class="btn btn-outline" onclick="toggleExportMenu()" title="ייצוא נתונים">📤 ייצוא</button>
+    <div id="export-menu" style="display:none;position:absolute;top:32px;left:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px;z-index:200;min-width:160px;box-shadow:var(--shadow)">
+      <div class="export-opt" onclick="exportData('json')">📄 JSON מלא</div>
+      <div class="export-opt" onclick="exportData('csv')">📊 CSV (Excel)</div>
+    </div>
+  </div>
+</div>
+
+<div id="main">
+  <!-- GRAPH -->
+  <div id="graph-container">
+    <div id="graph"></div>
+
+    <!-- TOOLBAR -->
+    <div id="graph-toolbar">
+      <div class="toolbar-row">
+        <input id="search-box" type="text" placeholder="חיפוש..." oninput="handleSearch(this.value)" />
+        <button class="tool-btn" onclick="fitGraph()">⊞ מרכז</button>
+        <button class="tool-btn active" id="physics-btn" onclick="togglePhysics()" title="הפעל/כבה אנימציה">⚡ פיזיקה</button>
+        <button class="tool-btn" id="freeze-btn" onclick="toggleFreeze()" title="הקפא פריסה — כל קבוצה נעה כגוש">❄ הקפא</button>
+        <button class="tool-btn" onclick="resetView()">↺</button>
+      </div>
+    </div>
+
+    <!-- CATEGORY LEGEND -->
+    <div id="cat-legend"></div>
+
+    <!-- DETAIL PANEL -->
+    <div id="detail-panel">
+      <h3>
+        <span id="detail-name" style="flex:1"></span>
+        <span class="close-btn" onclick="closeDetail()">×</span>
+      </h3>
+      <div id="detail-badge"></div>
+      <div id="detail-desc" style="font-size:12px;color:var(--text2);margin-top:8px;line-height:1.5"></div>
+      <div class="detail-section" id="detail-out-section">
+        <h4>קשרים יוצאים</h4>
+        <div id="detail-out"></div>
+      </div>
+      <div class="detail-section" id="detail-in-section">
+        <h4>קשרים נכנסים</h4>
+        <div id="detail-in"></div>
+      </div>
+      <div class="detail-section">
+        <h4>מקורות</h4>
+        <div id="detail-sources"></div>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:12px">
+        <button class="tool-btn" style="flex:1" onclick="focusNeighborhood(currentEntityId)">🎯 מוקד</button>
+        <button class="tool-btn" style="flex:1" onclick="showAllFromDetail()">👁 הכל</button>
+        <button class="tool-btn" style="color:var(--red);border-color:var(--red)" onclick="deleteEntity(currentEntityId)">🗑</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div id="sidebar-tabs">
+      <div class="tab active" onclick="switchTab('entities',this)">ישויות</div>
+      <div class="tab" onclick="switchTab('sources',this)">מקורות</div>
+    </div>
+    <div id="tab-entities" class="tab-panel active"><div id="entity-list"></div></div>
+    <div id="tab-sources" class="tab-panel"><div id="source-list"></div></div>
+  </div>
+</div>
+
+<!-- ADD SOURCE MODAL -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal" style="width:520px">
+    <h2>הוספת מקור מידע</h2>
+    <div style="display:flex;gap:6px;margin-bottom:12px">
+      <button class="btn btn-primary" id="mode-url-btn" onclick="setInputMode('url')" style="font-size:12px">🔗 URL יחיד</button>
+      <button class="btn btn-outline" id="mode-site-btn" onclick="setInputMode('site')" style="font-size:12px">🌐 אתר שלם</button>
+      <button class="btn btn-outline" id="mode-text-btn" onclick="setInputMode('text')" style="font-size:12px">📝 טקסט</button>
+    </div>
+
+    <!-- URL mode -->
+    <div id="mode-url">
+      <div class="input-group"><label>כתובת URL</label><input type="text" id="url-input" placeholder="https://..." /></div>
+    </div>
+
+    <!-- SITE CRAWL mode -->
+    <div id="mode-site" style="display:none">
+      <div class="input-group"><label>כתובת שורש של האתר</label><input type="text" id="site-url-input" placeholder="https://example.com" /></div>
+      <div style="margin-top:10px">
+        <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px">עומק סריקה</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label class="depth-opt"><input type="radio" name="depth" value="1"> <span>1 — עמוד ראשי בלבד</span></label>
+          <label class="depth-opt"><input type="radio" name="depth" value="2" checked> <span>2 — קישורים ישירים</span></label>
+          <label class="depth-opt"><input type="radio" name="depth" value="3"> <span>3 — עמוק</span></label>
+          <label class="depth-opt"><input type="radio" name="depth" value="auto"> <span>🤖 אוטומטי (AI מחליט)</span></label>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:4px">מקסימום עמודים</label>
+        <input type="number" id="site-max-pages" value="30" min="5" max="100" style="width:80px" />
+        <span style="font-size:11px;color:var(--text2);margin-right:8px">(ממוצע ~3 דקות ל-30 עמודים)</span>
+      </div>
+      <!-- Progress area -->
+      <div id="crawl-progress" style="display:none;margin-top:12px;padding:10px;background:var(--surface2);border-radius:8px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span id="crawl-status-text" style="font-size:12px;color:var(--text2)">מאתחל…</span>
+          <span id="crawl-count" style="font-size:11px;color:var(--text2)"></span>
+        </div>
+        <div style="background:var(--border);border-radius:4px;height:6px;overflow:hidden;margin-bottom:8px">
+          <div id="crawl-bar" style="height:100%;background:var(--accent);width:0%;transition:width 0.3s"></div>
+        </div>
+        <div id="crawl-log" style="font-size:10px;color:var(--text2);max-height:120px;overflow-y:auto;font-family:monospace;line-height:1.5"></div>
+      </div>
+    </div>
+
+    <!-- TEXT mode -->
+    <div id="mode-text" style="display:none">
+      <div class="input-group"><label>כותרת (אופציונלי)</label><input type="text" id="text-title" placeholder="שם המקור" /></div>
+      <div class="input-group" style="margin-top:8px"><label>תוכן</label><textarea id="text-content" rows="6" placeholder="הדבק כאן את תוכן הכתבה..."></textarea></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('add-modal')">ביטול</button>
+      <button class="btn btn-primary" id="ingest-btn" onclick="ingestSource()">ניתוח ↗</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ENTITY MODAL -->
+<div class="modal-overlay" id="entity-modal">
+  <div class="modal">
+    <h2>הוספת ישות ידנית</h2>
+    <div class="input-group"><label>שם</label><input type="text" id="ent-name" placeholder="שם הישות" /></div>
+    <div class="input-group" style="margin-top:8px"><label>סוג</label>
+      <select id="ent-type">
+        <option value="person">👤 אדם</option><option value="company">🏢 חברה</option>
+        <option value="bank">🏦 בנק</option><option value="fund">💼 קרן</option>
+        <option value="government">🏛️ ממשלה</option><option value="location">📍 מיקום</option>
+        <option value="product">📦 מוצר</option><option value="event">📅 אירוע</option>
+        <option value="other">🔹 אחר</option>
+      </select>
+    </div>
+    <div class="input-group" style="margin-top:8px"><label>תיאור</label><textarea id="ent-desc" rows="3" placeholder="תיאור קצר..."></textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('entity-modal')">ביטול</button>
+      <button class="btn btn-primary" onclick="addManualEntity()">הוסף</button>
+    </div>
+  </div>
+</div>
+
+<!-- MERGE CONFIRM POPOVER (appears near drop point) -->
+<div id="merge-popover" style="display:none;position:fixed;z-index:500;background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:14px 16px;box-shadow:0 8px 32px rgba(0,0,0,0.5);min-width:260px;max-width:320px">
+  <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--text)">⛓ איחוד ישויות</div>
+  <div id="merge-pop-body" style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.6"></div>
+  <!-- Swap keep/remove -->
+  <div style="display:flex;gap:8px;margin-bottom:10px">
+    <button class="btn btn-outline" style="flex:1;font-size:11px" onclick="swapMergeRoles()">↕ החלף סדר</button>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-outline" style="flex:1" onclick="cancelMergePop()">ביטול</button>
+    <button class="btn btn-primary" style="flex:1" id="merge-pop-btn" onclick="confirmMergePop()">⛓ אחד</button>
+  </div>
+</div>
+
+<!-- Shift+drag hint overlay -->
+<div id="merge-hint" style="
+  position:fixed;bottom:50px;left:50%;transform:translateX(-50%);
+  background:rgba(79,142,247,0.15);border:1px solid var(--accent);
+  color:var(--accent);border-radius:20px;padding:6px 16px;font-size:12px;
+  pointer-events:none;opacity:0;transition:opacity 0.2s;z-index:400;
+  backdrop-filter:blur(6px);white-space:nowrap
+">⛓ גרור ישות על ישות אחרת לאיחוד</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '';
+let network = null;
+let nodesDS = null, edgesDS = null;
+let allNodes = [], allEdges = [];
+let currentEntityId = null;
+let physicsEnabled = true;
+let hiddenCategories = new Set();
+let searchTerm = '';
+
+const CATEGORIES = {
+  person:     { icon: '👤', label: 'אנשים',   color: '#5aaeff', bg: '#0e2a4a', border: '#1e5090' },
+  company:    { icon: '🏢', label: 'חברות',   color: '#3ecf8e', bg: '#0e2a1a', border: '#1a6a3a' },
+  bank:       { icon: '🏦', label: 'בנקים',   color: '#f7a948', bg: '#2a1e0e', border: '#7a4a10' },
+  fund:       { icon: '💼', label: 'קרנות',   color: '#c084fc', bg: '#1e0e2a', border: '#5a1a8a' },
+  government: { icon: '🏛️', label: 'ממשלה',  color: '#f75f5f', bg: '#2a0e0e', border: '#8a1a1a' },
+  location:   { icon: '📍', label: 'מיקומים', color: '#4fd4d4', bg: '#0e2a2a', border: '#0a6060' },
+  product:    { icon: '📦', label: 'מוצרים',  color: '#a3e635', bg: '#1a2a0e', border: '#4a7a10' },
+  event:      { icon: '📅', label: 'אירועים', color: '#fbbf24', bg: '#2a2a0e', border: '#7a6a10' },
+  other:      { icon: '🔹', label: 'אחר',     color: '#9090a0', bg: '#1a1a22', border: '#3a3a4a' },
+};
+
+const REL_LABELS_HE = {
+  owns:'מחזיק', invested_in:'השקיע ב', works_at:'עובד ב',
+  founded:'ייסד', partner_of:'שותף', competitor_of:'מתחרה',
+  subsidiary_of:'חברת בת', located_in:'ממוקם ב', funded_by:'ממומן ע"י', related_to:'קשור'
+};
+
+// ── SVG NODE SHAPES ───────────────────────────────────────
+// Each shape: dark circle background + colored ring + white icon
+function buildNodeSVG(type, color) {
+  const c = color;
+  const W = 'white';
+  const BG = '#12141f';
+
+  // White icon paths drawn on dark circle bg with colored ring
+  const icons = {
+    // Person: head circle + torso arc
+    person: `
+      <circle cx="50" cy="38" r="14" fill="${W}" opacity="0.92"/>
+      <path d="M18,82 Q18,60 50,60 Q82,60 82,82" fill="${W}" opacity="0.92"/>`,
+
+    // Company: building — rectangle + windows + roof triangle
+    company: `
+      <polygon points="50,22 76,36 76,38 24,38 24,36" fill="${W}" opacity="0.9"/>
+      <rect x="24" y="38" width="52" height="40" fill="${W}" opacity="0.9"/>
+      <rect x="33" y="46" width="10" height="10" fill="${BG}"/>
+      <rect x="51" y="46" width="10" height="10" fill="${BG}"/>
+      <rect x="69" y="46" width="0" height="0" fill="none"/>
+      <rect x="33" y="60" width="10" height="8" fill="${BG}"/>
+      <rect x="51" y="60" width="10" height="8" fill="${BG}"/>
+      <rect x="40" y="62" width="18" height="16" fill="${BG}"/>`,
+
+    // Bank: Greek columns
+    bank: `
+      <rect x="16" y="74" width="68" height="7" rx="1" fill="${W}" opacity="0.9"/>
+      <rect x="16" y="36" width="68" height="6" rx="1" fill="${W}" opacity="0.9"/>
+      <rect x="24" y="42" width="7" height="32" fill="${W}" opacity="0.85"/>
+      <rect x="37" y="42" width="7" height="32" fill="${W}" opacity="0.85"/>
+      <rect x="50" y="42" width="7" height="32" fill="${W}" opacity="0.85"/>
+      <rect x="63" y="42" width="7" height="32" fill="${W}" opacity="0.85"/>
+      <polygon points="50,20 16,38 84,38" fill="${W}" opacity="0.9"/>`,
+
+    // Fund: briefcase
+    fund: `
+      <rect x="34" y="26" width="32" height="16" rx="5" fill="none" stroke="${W}" stroke-width="5" opacity="0.9"/>
+      <rect x="18" y="38" width="64" height="44" rx="5" fill="${W}" opacity="0.9"/>
+      <rect x="14" y="53" width="72" height="6" fill="${BG}" opacity="0.5"/>
+      <rect x="44" y="50" width="12" height="12" rx="2" fill="${BG}" opacity="0.7"/>`,
+
+    // Government: dome + columns
+    government: `
+      <rect x="14" y="78" width="72" height="7" rx="1" fill="${W}" opacity="0.9"/>
+      <rect x="18" y="62" width="64" height="7" rx="1" fill="${W}" opacity="0.9"/>
+      <rect x="25" y="69" width="8" height="16" fill="${W}" opacity="0.85"/>
+      <rect x="39" y="69" width="8" height="16" fill="${W}" opacity="0.85"/>
+      <rect x="53" y="69" width="8" height="16" fill="${W}" opacity="0.85"/>
+      <rect x="67" y="69" width="8" height="16" fill="${W}" opacity="0.85"/>
+      <path d="M50,20 Q18,42 18,64 L82,64 Q82,42 50,20 Z" fill="${W}" opacity="0.9"/>
+      <circle cx="50" cy="22" r="5" fill="${c}"/>`,
+
+    // Location: map pin
+    location: `
+      <path d="M50,84 L26,52 A24,24 0 1 1 74,52 Z" fill="${W}" opacity="0.9"/>
+      <circle cx="50" cy="38" r="10" fill="${c}"/>`,
+
+    // Product: isometric box
+    product: `
+      <polygon points="50,18 80,34 50,50 20,34" fill="${W}" opacity="0.9"/>
+      <polygon points="20,34 50,50 50,80 20,64" fill="${W}" opacity="0.7"/>
+      <polygon points="80,34 50,50 50,80 80,64" fill="${W}" opacity="0.82"/>`,
+
+    // Event: calendar
+    event: `
+      <rect x="18" y="30" width="64" height="54" rx="5" fill="${W}" opacity="0.9"/>
+      <rect x="18" y="30" width="64" height="22" rx="5" fill="${c}" opacity="0.8"/>
+      <rect x="18" y="43" width="64" height="9" fill="${c}" opacity="0.5"/>
+      <rect x="28" y="18" width="8" height="20" rx="3" fill="${W}" opacity="0.9"/>
+      <rect x="64" y="18" width="8" height="20" rx="3" fill="${W}" opacity="0.9"/>
+      <rect x="26" y="58" width="12" height="9" rx="2" fill="${BG}" opacity="0.35"/>
+      <rect x="44" y="58" width="12" height="9" rx="2" fill="${BG}" opacity="0.35"/>
+      <rect x="62" y="58" width="12" height="9" rx="2" fill="${BG}" opacity="0.35"/>
+      <rect x="26" y="72" width="12" height="6" rx="2" fill="${BG}" opacity="0.25"/>
+      <rect x="44" y="72" width="12" height="6" rx="2" fill="${BG}" opacity="0.25"/>`,
+
+    // Other: hexagon with star
+    other: `
+      <polygon points="50,22 68,32 68,68 50,78 32,68 32,32" fill="${W}" opacity="0.85"/>
+      <polygon points="50,34 56,46 70,46 59,54 63,68 50,60 37,68 41,54 30,46 44,46" fill="${BG}" opacity="0.5"/>`,
+  };
+
+  const icon = icons[type] || icons.other;
+  const svg = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="50" cy="50" r="47" fill="${BG}"/>
+    <circle cx="50" cy="50" r="47" fill="${c}" opacity="0.18"/>
+    <circle cx="50" cy="50" r="44" fill="none" stroke="${c}" stroke-width="4"/>
+    ${icon}
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+// Cache SVG URLs per type+color so we don't regenerate every render
+const svgCache = {};
+function getSVG(type, color) {
+  const key = type + color;
+  if (!svgCache[key]) svgCache[key] = buildNodeSVG(type, color);
+  return svgCache[key];
+}
+
+// ── INIT ──────────────────────────────────────────────────
+window.onload = async () => {
+  buildCategoryLegend();
+  initGraph();
+  await loadAll();
+};
+
+function buildCategoryLegend() {
+  const el = document.getElementById('cat-legend');
+  Object.entries(CATEGORIES).forEach(([key, cat]) => {
+    const btn = document.createElement('div');
+    btn.className = 'cat-btn';
+    btn.dataset.cat = key;
+    btn.style.cssText = `background:${cat.bg};border-color:${cat.border};color:${cat.color}`;
+    btn.innerHTML = `<span class="cat-dot" style="background:${cat.color}"></span>${cat.icon} ${cat.label}`;
+    btn.onclick = () => toggleCategory(key, btn);
+    el.appendChild(btn);
+  });
+}
+
+function initGraph() {
+  const container = document.getElementById('graph');
+  nodesDS = new vis.DataSet([]);
+  edgesDS = new vis.DataSet([]);
+
+  const options = getGraphOptions();
+  network = new vis.Network(container, { nodes: nodesDS, edges: edgesDS }, options);
+  initMergeDrag();
+
+  network.on('click', params => {
+    if (params.nodes.length) showDetail(params.nodes[0]);
+    else closeDetail();
+  });
+
+  network.on('doubleClick', params => {
+    if (params.nodes.length) focusNeighborhood(params.nodes[0]);
+  });
+
+  network.on('stabilized', () => {
+    // After initial layout, gently reduce physics to keep positions stable
+    if (physicsEnabled) {
+      network.setOptions({ physics: { minVelocity: 0.75 } });
+    }
+  });
+}
+
+function getGraphOptions() {
+  return {
+    nodes: {
+      shape: 'dot',
+      size: 18,
+      font: {
+        size: 13,
+        face: 'Segoe UI, Arial',
+        color: '#e8eaf6',
+        strokeWidth: 3,
+        strokeColor: '#0d0f1a',
+        bold: { size: 14, color: '#ffffff' },
+      },
+      borderWidth: 2,
+      borderWidthSelected: 3,
+      shadow: { enabled: true, color: 'rgba(0,0,0,0.7)', size: 12, x: 2, y: 2 },
+    },
+    edges: {
+      arrows: { to: { enabled: true, scaleFactor: 0.55, type: 'arrow' } },
+      font: {
+        size: 10,
+        face: 'Segoe UI',
+        color: '#a0a8c0',
+        strokeWidth: 2,
+        strokeColor: '#0d0f1a',
+        align: 'middle',
+        background: 'rgba(13,15,26,0.75)',
+      },
+      smooth: { enabled: true, type: 'curvedCW', roundness: 0.15 },
+      width: 1.5,
+      selectionWidth: 3,
+      shadow: { enabled: false },
+      color: { inherit: false },
+      chosen: {
+        edge: (values) => { values.width = 3; values.opacity = 1; }
+      }
+    },
+    interaction: {
+      hover: true,
+      tooltipDelay: 300,
+      zoomView: true,
+      dragView: true,
+      hideEdgesOnDrag: true,        // faster dragging
+      hideEdgesOnZoom: false,
+      multiselect: false,
+    },
+    physics: {
+      solver: 'forceAtlas2Based',
+      forceAtlas2Based: {
+        gravitationalConstant: -80,
+        centralGravity: 0.008,
+        springLength: 180,
+        springConstant: 0.05,
+        damping: 0.5,
+        avoidOverlap: 1.0,          // KEY: prevents overlap
+      },
+      stabilization: { iterations: 400, updateInterval: 30 },
+      minVelocity: 0.5,
+    },
+    layout: { improvedLayout: true },
+  };
+}
+
+// ── DATA ──────────────────────────────────────────────────
+async function loadAll() {
+  const [graphData, stats, sources] = await Promise.all([
+    fetch('/api/graph').then(r => r.json()),
+    fetch('/api/stats').then(r => r.json()),
+    fetch('/api/sources').then(r => r.json()),
+  ]);
+
+  allNodes = graphData.nodes;
+  allEdges = graphData.edges;
+
+  updateStats(stats);
+  renderGraph();
+  renderEntityList();
+  renderSourceList(sources);
+}
+
+function updateStats(s) {
+  document.getElementById('stat-entities').textContent = s.entityCount;
+  document.getElementById('stat-rels').textContent = s.relCount;
+  document.getElementById('stat-sources').textContent = s.sourceCount;
+}
+
+function renderGraph() {
+  const visibleNodeIds = getVisibleNodeIds();
+
+  const visNodes = allNodes
+    .filter(n => visibleNodeIds.has(n.id))
+    .map(n => buildVisNode(n, false));
+
+  const visEdges = allEdges
+    .filter(e => visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to))
+    .map(e => buildVisEdge(e));
+
+  nodesDS.clear();
+  edgesDS.clear();
+  nodesDS.add(visNodes);
+  edgesDS.add(visEdges);
+}
+
+function getVisibleNodeIds() {
+  const ids = new Set();
+  allNodes.forEach(n => {
+    const matchesSearch = !searchTerm ||
+      n.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (n.description || '').toLowerCase().includes(searchTerm.toLowerCase());
+    if (!hiddenCategories.has(n.type) && matchesSearch) {
+      ids.add(n.id);
+    }
+  });
+  return ids;
+}
+
+function buildVisNode(n, highlighted) {
+  const cat = CATEGORIES[n.type] || CATEGORIES.other;
+
+  // Degree = number of connections → scale node size
+  const degree = allEdges.filter(e => e.from === n.id || e.to === n.id).length;
+  const size = Math.max(22, Math.min(52, 22 + degree * 3));
+
+  const isSearchMatch = searchTerm && (
+    n.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (n.description || '').toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  // Pick glow color when search match
+  const glowColor = isSearchMatch ? cat.color : undefined;
+
+  return {
+    id: n.id,
+    label: n.label,
+    title: buildTooltip(n, cat),
+    shape: 'image',
+    image: getSVG(n.type, cat.color),
+    size,
+    font: {
+      color: isSearchMatch ? cat.color : '#c8cce8',
+      size: 11,
+      strokeWidth: 3,
+      strokeColor: '#0d0f1a',
+      face: 'Segoe UI, Arial',
+      vadjust: 4,
+    },
+    // highlight border when search match
+    color: glowColor ? { border: glowColor, background: 'transparent',
+      highlight: { border: glowColor, background: 'transparent' } } : undefined,
+    borderWidth: isSearchMatch ? 2 : 0,
+    type: n.type,
+    description: n.description,
+  };
+}
+
+function buildTooltip(n, cat) {
+  const degree = allEdges.filter(e => e.from === n.id || e.to === n.id).length;
+  return `<div style="background:#1c2030;border:1px solid #252840;border-radius:6px;padding:8px 10px;font-family:Segoe UI;max-width:220px">
+    <b style="color:${cat.color}">${n.label}</b><br>
+    <span style="color:#7a80a0;font-size:11px">${cat.icon} ${cat.label} · ${degree} קשרים</span>
+    ${n.description ? `<div style="color:#c0c4e0;font-size:11px;margin-top:5px">${n.description}</div>` : ''}
+  </div>`;
+}
+
+function buildVisEdge(e) {
+  const cat = CATEGORIES[allNodes.find(n => n.id === e.from)?.type] || CATEGORIES.other;
+  const baseLabel = e.label || REL_LABELS_HE[e.type] || e.type || '';
+  const weight = e.weight || 1;
+  // Show ×N badge when reinforced by multiple sources
+  const label = weight > 1 ? `${baseLabel} ×${weight}` : baseLabel;
+  // Width: 1px at weight 1, grows logarithmically, capped at 8
+  const width = Math.min(8, 1 + Math.log2(weight) * 2);
+  // Opacity: more opaque as weight grows
+  const opacity = Math.min(0.95, 0.45 + weight * 0.12);
+  const colorHex = cat.color;
+  return {
+    id: e.id,
+    from: e.from,
+    to: e.to,
+    label,
+    color: { color: colorHex + Math.round(opacity * 255).toString(16).padStart(2,'0'),
+             highlight: colorHex, hover: colorHex + 'cc' },
+    width,
+    font: {
+      color: weight > 1 ? colorHex : '#8890b0',
+      strokeColor: '#0d0f1a',
+      strokeWidth: 2,
+      size: weight > 1 ? 11 : 10,
+      bold: weight > 1,
+      background: 'rgba(13,15,26,0.85)',
+    },
+  };
+}
+
+// ── CATEGORY TOGGLE ────────────────────────────────────────
+function toggleCategory(cat, btn) {
+  if (hiddenCategories.has(cat)) {
+    hiddenCategories.delete(cat);
+    btn.classList.remove('hidden');
+  } else {
+    hiddenCategories.add(cat);
+    btn.classList.add('hidden');
+  }
+  renderGraph();
+
+  // Re-fit only if many nodes changed
+  setTimeout(() => network.fit({ animation: { duration: 400 } }), 100);
+}
+
+// ── SEARCH ────────────────────────────────────────────────
+let searchTimer;
+function handleSearch(val) {
+  searchTerm = val.trim();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    renderGraph();
+    renderEntityList();
+    if (searchTerm) setTimeout(() => network.fit({ animation: { duration: 300 } }), 200);
+  }, 250);
+}
+
+// ── PHYSICS & FREEZE ──────────────────────────────────────
+let freezeMode = false;
+
+function togglePhysics() {
+  physicsEnabled = !physicsEnabled;
+  network.setOptions({ physics: { enabled: physicsEnabled } });
+  const btn = document.getElementById('physics-btn');
+  btn.classList.toggle('active', physicsEnabled);
+  btn.textContent = physicsEnabled ? '⚡ פיזיקה' : '⚡ פיזיקה';
+}
+
+function toggleFreeze() {
+  freezeMode = !freezeMode;
+  const btn = document.getElementById('freeze-btn');
+  if (freezeMode) {
+    // Disable physics, pin every node at its current canvas position
+    network.setOptions({ physics: { enabled: false } });
+    const positions = network.getPositions();
+    const updates = Object.entries(positions).map(([id, pos]) => ({
+      id: parseInt(id), x: pos.x, y: pos.y, fixed: { x: true, y: true }
+    }));
+    nodesDS.update(updates);
+    btn.classList.add('active');
+    btn.textContent = '❄ מוקפא';
+    toast('פריסה מוקפאת — גרור קבוצה כגוש, Shift+גרור לאיחוד', 'success');
+  } else {
+    // Unpin all nodes
+    const ids = nodesDS.getIds();
+    nodesDS.update(ids.map(id => ({ id, fixed: { x: false, y: false } })));
+    if (physicsEnabled) network.setOptions({ physics: { enabled: true } });
+    btn.classList.remove('active');
+    btn.textContent = '❄ הקפא';
+  }
+}
+
+// BFS to find the connected component of a node
+function getConnectedComponent(nodeId) {
+  const visited = new Set([nodeId]);
+  const queue = [nodeId];
+  while (queue.length) {
+    const n = queue.shift();
+    for (const e of allEdges) {
+      const neighbor = e.from === n ? e.to : e.to === n ? e.from : null;
+      if (neighbor !== null && !visited.has(neighbor)) {
+        visited.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+  }
+  return [...visited];
+}
+
+function fitGraph() {
+  network.fit({ animation: { duration: 600, easingFunction: 'easeInOutQuad' } });
+}
+
+function resetView() {
+  searchTerm = '';
+  document.getElementById('search-box').value = '';
+  hiddenCategories.clear();
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('hidden'));
+  renderGraph();
+  setTimeout(() => fitGraph(), 300);
+}
+
+// ── DETAIL PANEL ──────────────────────────────────────────
+async function showDetail(id) {
+  currentEntityId = id;
+  const data = await fetch(`/api/entity/${id}`).then(r => r.json());
+  const cat = CATEGORIES[data.type] || CATEGORIES.other;
+
+  document.getElementById('detail-name').textContent = data.name;
+  document.getElementById('detail-badge').innerHTML =
+    `<span class="badge badge-${data.type}">${cat.icon} ${cat.label}</span>`;
+  document.getElementById('detail-desc').textContent = data.description || '';
+
+  const outEl = document.getElementById('detail-out');
+  outEl.innerHTML = (data.outgoing || []).map(r => {
+    const tcat = CATEGORIES[r.target_type] || CATEGORIES.other;
+    return `<div class="rel-item">
+      <span style="color:${cat.color};font-size:10px">${r.label || REL_LABELS_HE[r.type] || r.type}</span>
+      <span class="rel-arrow">→</span>
+      <span style="color:${tcat.color}">${tcat.icon} ${r.target_name}</span>
+    </div>`;
+  }).join('') || '<div style="font-size:11px;color:var(--text2)">אין</div>';
+
+  const inEl = document.getElementById('detail-in');
+  inEl.innerHTML = (data.incoming || []).map(r => {
+    const scat = CATEGORIES[r.source_type] || CATEGORIES.other;
+    return `<div class="rel-item">
+      <span style="color:${scat.color}">${scat.icon} ${r.source_name}</span>
+      <span class="rel-arrow">→</span>
+      <span style="color:${cat.color};font-size:10px">${r.label || REL_LABELS_HE[r.type] || r.type}</span>
+    </div>`;
+  }).join('') || '<div style="font-size:11px;color:var(--text2)">אין</div>';
+
+  document.getElementById('detail-sources').innerHTML = (data.sources || []).map(s =>
+    `<a class="source-link" onclick="window.open('${s.url}','_blank')">${s.title || s.url}</a>`
+  ).join('') || '<div style="font-size:11px;color:var(--text2)">אין</div>';
+
+  document.getElementById('detail-panel').classList.add('visible');
+
+  // Highlight node
+  network.selectNodes([id]);
+  network.focus(id, { scale: 1.3, animation: { duration: 500 } });
+
+  // Highlight sidebar card
+  document.querySelectorAll('.entity-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('card-' + id)?.classList.add('selected');
+  document.getElementById('card-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeDetail() {
+  document.getElementById('detail-panel').classList.remove('visible');
+  currentEntityId = null;
+  network.unselectAll();
+}
+
+function focusNeighborhood(id) {
+  if (!id) return;
+  const connected = network.getConnectedNodes(id);
+  const allVisible = [id, ...connected];
+  network.fit({ nodes: allVisible, animation: { duration: 600 } });
+  network.selectNodes(allVisible);
+}
+
+function showAllFromDetail() {
+  network.unselectAll();
+  fitGraph();
+}
+
+async function deleteEntity(id) {
+  if (!id || !confirm('מחק ישות זו וכל הקשרים שלה?')) return;
+  await fetch(`/api/entity/${id}`, { method: 'DELETE' });
+  closeDetail();
+  await loadAll();
+  toast('ישות נמחקה', 'success');
+}
+
+// ── ENTITY LIST ───────────────────────────────────────────
+function renderEntityList() {
+  const el = document.getElementById('entity-list');
+  const filtered = searchTerm
+    ? allNodes.filter(n =>
+        n.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (n.description || '').toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    : allNodes;
+
+  const sorted = [...filtered].sort((a, b) => a.label.localeCompare(b.label, 'he'));
+  if (!sorted.length) {
+    el.innerHTML = '<div class="empty-state">אין ישויות עדיין<br><small>הוסף מקורות כדי להתחיל</small></div>';
+    return;
+  }
+  el.innerHTML = sorted.map(n => {
+    const cat = CATEGORIES[n.type] || CATEGORIES.other;
+    const degree = allEdges.filter(e => e.from === n.id || e.to === n.id).length;
+    return `<div class="entity-card" id="card-${n.id}" onclick="showDetail(${n.id})">
+      <div class="entity-card-header">
+        <span class="badge badge-${n.type}">${cat.icon} ${cat.label}</span>
+        <span class="entity-card-name">${n.label}</span>
+        <span style="font-size:10px;color:var(--text2)">${degree}</span>
+      </div>
+      ${n.description ? `<div class="entity-card-desc">${n.description.substring(0,70)}${n.description.length>70?'…':''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function renderSourceList(sources) {
+  const el = document.getElementById('source-list');
+  if (!sources.length) { el.innerHTML = '<div class="empty-state">אין מקורות עדיין</div>'; return; }
+  el.innerHTML = `
+    <div style="font-size:11px;color:var(--text2);padding:6px 8px 4px">
+      ${sources.length} מקורות — לחץ 🗑 למחיקה עם כל הקשרים הבלעדיים שנוצרו ממנו
+    </div>
+    ${sources.map(s => {
+      const title = (s.title || 'ללא כותרת').substring(0, 42);
+      const date  = new Date(s.created_at).toLocaleDateString('he-IL');
+      const urlPart = s.url
+        ? `<a href="${s.url}" target="_blank" title="${s.url}">${new URL(s.url).hostname}</a>`
+        : '<span>טקסט ידני</span>';
+      return `<div class="source-row">
+        <span style="flex:1;overflow:hidden">
+          <div style="font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${title}">${title}</div>
+          <div style="font-size:10px;color:var(--text2)">${urlPart} · ${date}</div>
+        </span>
+        <span class="source-del" onclick="deleteSource(${s.id}, '${title.replace(/'/g,"\\'")}', this)" title="מחק מקור וקשרים בלעדיים">🗑</span>
+      </div>`;
+    }).join('')}
+  `;
+}
+
+async function deleteSource(id, title, btn) {
+  if (!confirm(`מחק את המקור "${title}"?\n\nקשרים שנוצרו אך ורק ממקור זה יימחקו.\nישויות שנשארות מקושרות דרך מקורות אחרים ישמרו.`)) return;
+  btn.textContent = '…';
+  const r = await fetch(`/api/source/${id}`, { method: 'DELETE' }).then(x => x.json());
+  if (r.error) { toast(r.error, 'error'); btn.textContent = '🗑'; return; }
+  await loadAll();
+  toast(`✓ "${title}" נמחק — ${r.removedRels} קשרים, ${r.removedEnts} ישויות הוסרו`, 'success');
+}
+
+// ── TABS ──────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// ── INGEST ────────────────────────────────────────────────
+let inputMode = 'url';
+function setInputMode(mode) {
+  inputMode = mode;
+  document.getElementById('mode-url').style.display  = mode === 'url'  ? 'block' : 'none';
+  document.getElementById('mode-site').style.display = mode === 'site' ? 'block' : 'none';
+  document.getElementById('mode-text').style.display = mode === 'text' ? 'block' : 'none';
+  ['url','site','text'].forEach(m => {
+    document.getElementById('mode-' + m + '-btn').className = 'btn ' + (mode === m ? 'btn-primary' : 'btn-outline');
+  });
+  document.getElementById('ingest-btn').textContent = mode === 'site' ? 'התחל סריקה 🌐' : 'ניתוח ↗';
+}
+
+// ── SITE CRAWL ─────────────────────────────────────────────
+let activeCrawlPoll = null;
+
+async function ingestSource() {
+  if (inputMode === 'site') { return startSiteCrawl(); }
+
+  const btn = document.getElementById('ingest-btn');
+  btn.disabled = true;
+  btn.innerHTML = 'מנתח… <span class="spinner"></span>';
+
+  try {
+    let raw;
+    if (inputMode === 'url') {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) { toast('הכנס URL', 'error'); return; }
+      toast('⏳ גורד את הכתבה…', 'loading');
+      const ctrl = new AbortController();
+      setTimeout(() => ctrl.abort(), 110000);
+      raw = await fetch('/api/ingest/url', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url}), signal: ctrl.signal });
+    } else {
+      const text = document.getElementById('text-content').value.trim();
+      const title = document.getElementById('text-title').value.trim();
+      if (!text) { toast('הכנס טקסט', 'error'); return; }
+      toast('⏳ מנתח טקסט…', 'loading');
+      raw = await fetch('/api/ingest/text', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, title}) });
+    }
+
+    if (!raw.ok) { const e = await raw.json().catch(() => ({})); throw new Error(e.error || `שגיאה ${raw.status}`); }
+    const response = await raw.json();
+    if (response.error) throw new Error(response.error);
+
+    closeModal('add-modal');
+    document.getElementById('url-input').value = '';
+    document.getElementById('text-content').value = '';
+    document.getElementById('text-title').value = '';
+
+    await loadAll();
+    setTimeout(() => fitGraph(), 500);
+    toast('✓ ' + (response.title || 'מקור נוסף'), 'success');
+  } catch (err) {
+    toast('שגיאה: ' + (err.name === 'AbortError' ? 'timeout — נסה שוב' : err.message), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = inputMode === 'site' ? 'התחל סריקה 🌐' : 'ניתוח ↗';
+  }
+}
+
+async function startSiteCrawl() {
+  const url = document.getElementById('site-url-input').value.trim();
+  if (!url) { toast('הכנס URL של האתר', 'error'); return; }
+
+  const depth = document.querySelector('input[name="depth"]:checked')?.value || '2';
+  const maxPages = parseInt(document.getElementById('site-max-pages').value) || 30;
+
+  const btn = document.getElementById('ingest-btn');
+  btn.disabled = true;
+  btn.textContent = 'סורק…';
+
+  // Show progress panel
+  document.getElementById('crawl-progress').style.display = 'block';
+  document.getElementById('crawl-bar').style.width = '2%';
+  document.getElementById('crawl-status-text').textContent = 'מאתחל…';
+  document.getElementById('crawl-log').textContent = '';
+
+  try {
+    const { jobId } = await fetch('/api/ingest/site', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, depth, maxPages }),
+    }).then(r => r.json());
+
+    if (!jobId) throw new Error('לא התקבל job ID');
+
+    // Poll every 2 seconds
+    activeCrawlPoll = setInterval(async () => {
+      try {
+        const status = await fetch(`/api/crawl/status/${jobId}`).then(r => r.json());
+        const pct = status.total > 0 ? Math.round((status.done / status.total) * 100) : 5;
+        document.getElementById('crawl-bar').style.width = pct + '%';
+        document.getElementById('crawl-count').textContent = `${status.done}/${status.total}`;
+
+        const phaseLabel = status.status === 'analyzing' ? 'מנתח עמודים…' : 'סורק…';
+        document.getElementById('crawl-status-text').textContent =
+          status.status === 'done' ? '✓ הושלם!' :
+          status.status === 'error' ? '❌ שגיאה' : phaseLabel;
+
+        // Update log
+        if (status.log?.length) {
+          document.getElementById('crawl-log').textContent = status.log.join('\n');
+          document.getElementById('crawl-log').scrollTop = 9999;
+        }
+
+        if (status.status === 'done' || status.status === 'error') {
+          clearInterval(activeCrawlPoll);
+          activeCrawlPoll = null;
+          document.getElementById('crawl-bar').style.width = '100%';
+          btn.disabled = false;
+          btn.textContent = 'התחל סריקה 🌐';
+
+          if (status.status === 'done') {
+            await loadAll();
+            setTimeout(() => fitGraph(), 500);
+            closeModal('add-modal');
+            document.getElementById('crawl-progress').style.display = 'none';
+            toast(`✓ אתר נסרק — ${status.sourceIds?.length || 0} מקורות נוספו לגרף`, 'success');
+          } else {
+            toast('שגיאה בסריקה: ' + status.error, 'error');
+          }
+        }
+      } catch (e) { /* transient */ }
+    }, 2000);
+
+  } catch (err) {
+    clearInterval(activeCrawlPoll);
+    btn.disabled = false;
+    btn.textContent = 'התחל סריקה 🌐';
+    toast('שגיאה: ' + err.message, 'error');
+  }
+}
+
+async function addManualEntity() {
+  const name = document.getElementById('ent-name').value.trim();
+  const type = document.getElementById('ent-type').value;
+  const desc = document.getElementById('ent-desc').value.trim();
+  if (!name) { toast('הכנס שם', 'error'); return; }
+  const res = await fetch('/api/entity', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, type, description: desc}) }).then(r => r.json());
+  if (res.error) { toast(res.error, 'error'); return; }
+  closeModal('entity-modal');
+  document.getElementById('ent-name').value = '';
+  document.getElementById('ent-desc').value = '';
+  await loadAll();
+  toast('ישות נוספה: ' + name, 'success');
+}
+
+// ── MODALS ────────────────────────────────────────────────
+function showAddModal() { document.getElementById('add-modal').classList.add('visible'); }
+function showEntityModal() { document.getElementById('entity-modal').classList.add('visible'); }
+function closeModal(id) { document.getElementById(id).classList.remove('visible'); }
+document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); }));
+
+// ── TOAST ─────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, type = 'loading') {
+  const el = document.getElementById('toast');
+  el.className = type; el.textContent = msg; el.style.display = 'block';
+  clearTimeout(toastTimer);
+  if (type !== 'loading') toastTimer = setTimeout(() => el.style.display = 'none', 4500);
+}
+
+// ── EXPORT ────────────────────────────────────────────────
+function toggleExportMenu() {
+  const m = document.getElementById('export-menu');
+  m.style.display = m.style.display === 'none' ? 'block' : 'none';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#export-menu') && !e.target.textContent.includes('ייצוא'))
+    document.getElementById('export-menu').style.display = 'none';
+});
+function exportData(fmt) {
+  document.getElementById('export-menu').style.display = 'none';
+  const url = fmt === 'csv' ? '/api/export/csv' : '/api/export';
+  const a = document.createElement('a');
+  a.href = url; a.download = ''; a.click();
+  toast('מוריד קובץ…', 'success');
+}
+
+// ── ORPHANS ───────────────────────────────────────────────
+async function removeOrphans() {
+  if (!confirm('מחק את כל הישויות שאין להן אף קשר?')) return;
+  const r = await fetch('/api/orphans', { method: 'DELETE' }).then(x => x.json());
+  if (r.error) { toast(r.error, 'error'); return; }
+  await loadAll();
+  toast(r.removed ? `🧹 הוסרו ${r.removed} ישויות מנותקות` : 'אין ישויות מנותקות', 'success');
+}
+
+// ── MERGE (Shift+drag onto another node) ──────────────────
+let mergeKeep = null, mergeRemove = null;
+let shiftHeld = false;
+let mergeDragNodeId = null;
+
+let _physicsBeforeShift = true;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Shift' && !shiftHeld) {
+    shiftHeld = true;
+    document.getElementById('merge-hint').style.opacity = '1';
+    // Temporarily freeze so target node doesn't flee
+    _physicsBeforeShift = physicsEnabled;
+    network.setOptions({ physics: { enabled: false } });
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'Shift') {
+    shiftHeld = false;
+    document.getElementById('merge-hint').style.opacity = '0';
+    if (mergeDragNodeId !== null) { network.selectNodes([]); mergeDragNodeId = null; }
+    // Restore physics (unless freeze mode is active)
+    if (!freezeMode && _physicsBeforeShift) network.setOptions({ physics: { enabled: true } });
+  }
+});
+
+function initMergeDrag() {
+  network.on('dragStart', params => {
+    if (params.nodes.length !== 1) return;
+    const nodeId = params.nodes[0];
+
+    if (shiftHeld) {
+      // Merge mode: track the dragged node
+      mergeDragNodeId = nodeId;
+      network.body.data.nodes.update({ id: nodeId, borderWidth: 4 });
+    } else if (freezeMode) {
+      // Group-move mode: select entire connected component so they move together
+      const component = getConnectedComponent(nodeId);
+      if (component.length > 1) network.selectNodes(component);
+    }
+  });
+
+  network.on('dragEnd', params => {
+    // Group move: deselect after drop so clicks still work normally
+    if (freezeMode && !shiftHeld && params.nodes.length > 1) {
+      // Keep single selection on dropped node
+      if (params.nodes.length) network.selectNodes([params.nodes[0]]);
+    }
+
+    if (mergeDragNodeId === null) return;
+    const draggedId = mergeDragNodeId;
+    mergeDragNodeId = null;
+    network.body.data.nodes.update({ id: draggedId, borderWidth: 0 });
+    if (!shiftHeld) return;
+
+    const pos = params.pointer.DOM;
+    const targetId = network.getNodeAt(pos);
+    if (!targetId || targetId === draggedId) return;
+
+    const dragged = allNodes.find(n => n.id === draggedId);
+    const target  = allNodes.find(n => n.id === targetId);
+    if (!dragged || !target) return;
+
+    mergeRemove = dragged;
+    mergeKeep   = target;
+    showMergePopover(pos.x, pos.y);
+  });
+}
+
+function showMergePopover(x, y) {
+  const pop = document.getElementById('merge-popover');
+  renderMergePopBody();
+
+  // Position near drop point, keep in viewport
+  const pw = 320, ph = 180;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  pop.style.left = Math.min(x + 12, vw - pw - 10) + 'px';
+  pop.style.top  = Math.min(y - 20, vh - ph - 10) + 'px';
+  pop.style.display = 'block';
+}
+
+function renderMergePopBody() {
+  const keepDeg = allEdges.filter(e => e.from === mergeKeep.id || e.to === mergeKeep.id).length;
+  const remDeg  = allEdges.filter(e => e.from === mergeRemove.id || e.to === mergeRemove.id).length;
+  document.getElementById('merge-pop-body').innerHTML =
+    `<b style="color:var(--green)">✓ נשמר:</b> ${mergeKeep.label} (${keepDeg} קשרים)<br>` +
+    `<b style="color:var(--red)">✕ נמחק:</b> ${mergeRemove.label} — ${remDeg} קשרים יועברו`;
+}
+
+function swapMergeRoles() {
+  [mergeKeep, mergeRemove] = [mergeRemove, mergeKeep];
+  renderMergePopBody();
+}
+
+function cancelMergePop() {
+  document.getElementById('merge-popover').style.display = 'none';
+  mergeKeep = null; mergeRemove = null;
+}
+
+async function confirmMergePop() {
+  if (!mergeKeep || !mergeRemove) return;
+  const btn = document.getElementById('merge-pop-btn');
+  const keepLabel = mergeKeep.label, removeLabel = mergeRemove.label;
+  btn.disabled = true; btn.textContent = 'מאחד…';
+
+  const r = await fetch('/api/merge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keepId: mergeKeep.id, removeId: mergeRemove.id })
+  }).then(x => x.json());
+
+  btn.disabled = false; btn.textContent = '⛓ אחד';
+  document.getElementById('merge-popover').style.display = 'none';
+  mergeKeep = null; mergeRemove = null;
+
+  if (r.error) { toast(r.error, 'error'); return; }
+  await loadAll();
+  toast(`✓ "${removeLabel}" אוחדה אל "${keepLabel}"`, 'success');
+}
+
+// Close popover on outside click
+document.addEventListener('click', e => {
+  const pop = document.getElementById('merge-popover');
+  if (pop.style.display !== 'none' && !pop.contains(e.target)) cancelMergePop();
+});
+</script>
+</body>
+</html>

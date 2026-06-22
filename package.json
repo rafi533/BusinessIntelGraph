@@ -1,0 +1,21 @@
+{
+  "name": "business-intel-graph",
+  "version": "1.0.0",
+  "description": "Business Intelligence Knowledge Graph",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "axios": "^1.6.0",
+    "cheerio": "^1.0.0-rc.12",
+    "better-sqlite3": "^9.4.3",
+    "cors": "^2.8.5",
+    "@anthropic-ai/sdk": "^0.24.0",
+    "dotenv": "^16.3.1",
+    "multer": "^1.4.5-lts.1",
+    "pdf-parse": "^1.1.1"
+  }
+}
